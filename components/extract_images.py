@@ -23,7 +23,7 @@ def extract_text_and_images_from_pptx(pptx_file, output_folder):
                 image_obj = Image.open(image_stream)
 
                 # Save the image
-                image_filename = f'slide_{i + 1}_image.png'
+                image_filename = f'slide_{i + 1}_image_{len(slide_data["images"]) + 1}.png'
                 image_path = os.path.join(output_folder, image_filename)
                 image_obj.save(image_path)
                 slide_data['images'].append(image_path)

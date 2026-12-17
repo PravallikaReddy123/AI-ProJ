@@ -3,8 +3,6 @@
 from groq import Groq
 import logging
 
-api_key = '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'
-
 def generate_response___(api_key, chat_history):
     """
     Generate a response using Groq.
@@ -23,7 +21,7 @@ def generate_response___(api_key, chat_history):
         
         # Generate response using Groq
         response = client.chat.completions.create(
-            model="llama3-8b-8192",  # Replace with your Groq model identifier if needed
+            model="openai/gpt-oss-20b",  # Replace with your Groq model identifier if needed
             messages=chat_history
         )
         

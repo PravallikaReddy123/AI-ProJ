@@ -25,13 +25,11 @@ async def text_to_speech(api_key, text, output_file_path, m="aura-arcas-en"):
         )
         
         # Make the TTS request asynchronously
-        response = await client.speak.v("1").save(output_file_path, {"text": text}, options)
+        response = await asyncio.to_thread(client.speak.v("1").save, output_file_path, {"text": text}, options)
         
         # Confirm the file was saved
         return f"Audio saved to {output_file_path}"
 
     except Exception as e:
-        return f"Failed to convert text to speech: {e}"
+        raise RuntimeError(f"Failed to convert text to speech: {e}") from e
 
-
-# text_to_speech('fa514b70902b8a222eadfacf4920d2e0252be990', "Hello... ", output_file)

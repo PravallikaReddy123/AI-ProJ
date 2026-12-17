@@ -1,11 +1,8 @@
-Flask
+flask[async]>=3,<4
 flask-cors
+python-dotenv
 python-pptx
 Pillow
-google-generativeai
+google-genai
 groq
-deepgram
-
-
-
-
+deepgram-sdk>=3,<4

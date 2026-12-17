@@ -21,7 +21,7 @@ def generate_response(api_key, chat_history):
 
         # Generate response using Groq's completion API
         response = client.chat.completions.create(
-            model="llama3-8b-8192",  # Replace with your Groq model identifier if needed
+            model="openai/gpt-oss-20b",  # Replace with your Groq model identifier if needed
             messages=chat_history
         )
 
@@ -36,12 +36,9 @@ def generate_response(api_key, chat_history):
         response_dict = {}
         
         for line in responses:
-            if line.startswith("Ben:"):
-                response_dict["ben"] = line.replace("Ben: ", "").strip()
-            elif line.startswith("Tony:"):
-                response_dict["tony"] = line.replace("Tony: ", "").strip()
-            elif line.startswith("Steeve:"):
-                response_dict["steeve"] = line.replace("Steeve: ", "").strip()
+            match = re.match(r"^\W*(Ben|Tony|Steeve)\W*?:\W*\s*(.+)$", line)
+            if match:
+                response_dict[match.group(1).lower()] = match.group(2).strip()
         
         # If any participant's response is missing, assign an empty string
         response_dict.setdefault("ben", "")
