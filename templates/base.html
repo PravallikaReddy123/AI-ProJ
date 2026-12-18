@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Practice Room{% endblock %}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600..800&family=Hanken+Grotesk:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="{% block bc %}{% endblock %}">
+<header class="top">
+  <a class="brand" href="/"><i></i>Practice Room</a>
+  <nav aria-label="Main">
+    <a href="/group" {% if request.path.startswith('/group') %}aria-current="page"{% endif %}>Group discussion</a>
+    <a href="/chat" {% if request.path.startswith('/chat') %}aria-current="page"{% endif %}>One-on-one</a>
+    <a href="/slide" {% if request.path.startswith('/slide') %}aria-current="page"{% endif %}>Slides</a>
+  </nav>
+</header>
+{% block content %}{% endblock %}
+{% block foot %}{% endblock %}
+</body>
+</html>

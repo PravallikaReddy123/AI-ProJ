@@ -1,4 +1,5 @@
 import os
+import traceback
 from dotenv import load_dotenv
 from flask import Flask, render_template, request, jsonify, session
 from components.responce_gen import generate_response
@@ -198,6 +199,17 @@ app.config['MODEL_NAME'] = "gemini-3.5-flash-lite"
 os.makedirs(UPLOAD_FOLDER__, exist_ok=True)
 os.makedirs(IMAGE_FOLDER__, exist_ok=True)
 
+def explain_error(e):
+    code = getattr(e, 'code', None)
+    msg = str(e)
+    if code == 429 or 'RESOURCE_EXHAUSTED' in msg:
+        return 'Gemini is rate-limiting this API key. Wait a minute and upload again.'
+    if code in (401, 403) or 'API key' in msg or 'API_KEY' in msg:
+        return 'Gemini rejected the API key. Check GEMINI_API_KEY in your .env file.'
+    if code == 404:
+        return 'Gemini could not find this model. Check the model name in app.py.'
+    return 'Gemini error: ' + msg[:300]
+
 def allowed_file(filename):
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
 
@@ -218,7 +230,11 @@ def upload_file_():
         file.save(file_path)
         
         # Extract images and text from the PPTX file
-        extracted_data = extract_text_and_images_from_pptx(file_path, app.config['IMAGE_FOLDER'])
+        try:
+            extracted_data = extract_text_and_images_from_pptx(file_path, app.config['IMAGE_FOLDER'])
+        except Exception as e:
+            traceback.print_exc()
+            return render_template('result.html', results=[["Couldn't read this file. Save it again as a .pptx from PowerPoint and upload it."]])
 
         # Prepare the prompt for the Gemini model
         prompt_template = """You are smart ai assistant that generates the elobarates content for giving a presentation by providing images and the text present in the slide,
@@ -244,7 +260,14 @@ def upload_file_():
 
             prompt = prompt_template.format(text=text)
             images_folder = slide_data['images']
-            slide_results = process_images(app.config['API_KEY'], app.config['MODEL_NAME'], images_folder, prompt)
+            try:
+                slide_results = process_images(app.config['API_KEY'], app.config['MODEL_NAME'], images_folder, prompt)
+            except Exception as e:
+                traceback.print_exc()
+                results.append([explain_error(e)])
+                if getattr(e, 'code', None) in (400, 401, 403, 404):
+                    break  # the key or model is wrong, so every slide would fail
+                continue
             print("==========================================================================")
             print(slide_results)
             print("==========================================================================")
