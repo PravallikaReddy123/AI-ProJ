@@ -17,16 +17,15 @@ def extract_text_and_images_from_pptx(pptx_file, output_folder):
 
             # Extract images from slide
             if shape.shape_type == MSO_SHAPE_TYPE.PICTURE:
-                image = shape.image
-                image_bytes = image.blob
-                image_stream = BytesIO(image_bytes)
-                image_obj = Image.open(image_stream)
-
-                # Save the image
-                image_filename = f'slide_{i + 1}_image.png'
-                image_path = os.path.join(output_folder, image_filename)
-                image_obj.save(image_path)
-                slide_data['images'].append(image_path)
+                try:
+                    image_obj = Image.open(BytesIO(shape.image.blob))
+                    if image_obj.mode not in ('RGB', 'RGBA', 'L'):
+                        image_obj = image_obj.convert('RGB')
+                    image_path = os.path.join(output_folder, f'slide_{i + 1}_image_{len(slide_data["images"]) + 1}.png')
+                    image_obj.save(image_path)
+                    slide_data['images'].append(image_path)
+                except Exception as e:
+                    print(f'Skipped an image on slide {i + 1}: {e}')
 
         extracted_data.append(slide_data)
 

@@ -1,9 +1,14 @@
+import os
+import traceback
+from dotenv import load_dotenv
 from flask import Flask, render_template, request, jsonify, session
 from components.responce_gen import generate_response
 from components.resp_gen import generate_response_
 
+load_dotenv()
+
 app = Flask(__name__)
-app.secret_key = 'your_secret_key'  # Set a secret key for session management
+app.secret_key = os.environ['FLASK_SECRET_KEY']
 
 
 
@@ -34,9 +39,10 @@ def index():
 @app.route('/group/start_discussion', methods=['POST'])
 def start_discussion():
     topic = request.form['topic']
-    chat_history[0]["content"] = chat_history[0]["content"].format(topic)
-    
-    response_text = generate_response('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', chat_history)
+    messages = [{"role": "system", "content": chat_history[0]["content"].format(topic)}]
+    response_text = generate_response(os.environ['GROQ_API_KEY'], messages)
+    if 'error' in response_text:
+        return jsonify(response_text), 502
     
     session['ben_output'] = response_text['ben']
     session['tony_output'] = response_text['tony']
@@ -65,7 +71,7 @@ def get_response():
     ]
 
 
-    suggestion = generate_response_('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', suggestion_dict)
+    suggestion = generate_response_(os.environ['GROQ_API_KEY'], suggestion_dict)
     
 
     new_chat_history = [
@@ -81,7 +87,9 @@ def get_response():
     ]
     
     
-    response_text = generate_response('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', new_chat_history)
+    response_text = generate_response(os.environ['GROQ_API_KEY'], new_chat_history)
+    if 'error' in response_text:
+        return jsonify(response_text), 502
     
     session['ben_output'] = response_text['ben']
     session['tony_output'] = response_text['tony']
@@ -137,7 +145,7 @@ async def upload_file():
     file.save(filepath)
 
     # Transcribe the audio asynchronously
-    user_input = await asyncio.to_thread(transcribe_audio, 'fffea8556aab5c83e15338ca7783cd72cfb6b0fd', filepath)
+    user_input = await asyncio.to_thread(transcribe_audio, os.environ['DEEPGRAM_API_KEY'], filepath)
 
     if not user_input.strip():  # Check if transcription is empty
         return jsonify({'error': 'No voice detected'}), 400
@@ -146,12 +154,12 @@ async def upload_file():
     chat_history_.append({"role": "user", "content": user_input})
 
 
-    response_text = await asyncio.to_thread(generate_response___, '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', chat_history_)
+    response_text = await asyncio.to_thread(generate_response___, os.environ['GROQ_API_KEY'], chat_history_)
     print(response_text)
 
 
     output_file = os.path.join('static', 'output.wav')
-    await text_to_speech('fa514b70902b8a222eadfacf4920d2e0252be990', response_text, output_file)
+    await text_to_speech(os.environ['DEEPGRAM_API_KEY'], response_text, output_file)
 
     chat_history_.append({"role": "assistant", "content": response_text})
 
@@ -184,12 +192,23 @@ ALLOWED_EXTENSIONS = {'pptx'}
 # app = Flask(__name__)
 app.config['UPLOAD_FOLDER'] = UPLOAD_FOLDER__
 app.config['IMAGE_FOLDER'] = IMAGE_FOLDER__
-app.config['API_KEY'] = "AIzaSyC88AWwQQiL8_ZYWkmfIut5MnxkfiOYqt4"
-app.config['MODEL_NAME'] = "gemini-1.5-flash"
+app.config['API_KEY'] = os.environ['GEMINI_API_KEY']
+app.config['MODEL_NAME'] = "gemini-3.5-flash-lite"
 
 
 os.makedirs(UPLOAD_FOLDER__, exist_ok=True)
 os.makedirs(IMAGE_FOLDER__, exist_ok=True)
+
+def explain_error(e):
+    code = getattr(e, 'code', None)
+    msg = str(e)
+    if code == 429 or 'RESOURCE_EXHAUSTED' in msg:
+        return 'Gemini is rate-limiting this API key. Wait a minute and upload again.'
+    if code in (401, 403) or 'API key' in msg or 'API_KEY' in msg:
+        return 'Gemini rejected the API key. Check GEMINI_API_KEY in your .env file.'
+    if code == 404:
+        return 'Gemini could not find this model. Check the model name in app.py.'
+    return 'Gemini error: ' + msg[:300]
 
 def allowed_file(filename):
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
@@ -211,7 +230,11 @@ def upload_file_():
         file.save(file_path)
         
         # Extract images and text from the PPTX file
-        extracted_data = extract_text_and_images_from_pptx(file_path, app.config['IMAGE_FOLDER'])
+        try:
+            extracted_data = extract_text_and_images_from_pptx(file_path, app.config['IMAGE_FOLDER'])
+        except Exception as e:
+            traceback.print_exc()
+            return render_template('result.html', results=[["Couldn't read this file. Save it again as a .pptx from PowerPoint and upload it."]])
 
         # Prepare the prompt for the Gemini model
         prompt_template = """You are smart ai assistant that generates the elobarates content for giving a presentation by providing images and the text present in the slide,
@@ -237,7 +260,14 @@ def upload_file_():
 
             prompt = prompt_template.format(text=text)
             images_folder = slide_data['images']
-            slide_results = process_images(app.config['API_KEY'], app.config['MODEL_NAME'], images_folder, prompt)
+            try:
+                slide_results = process_images(app.config['API_KEY'], app.config['MODEL_NAME'], images_folder, prompt)
+            except Exception as e:
+                traceback.print_exc()
+                results.append([explain_error(e)])
+                if getattr(e, 'code', None) in (400, 401, 403, 404):
+                    break  # the key or model is wrong, so every slide would fail
+                continue
             print("==========================================================================")
             print(slide_results)
             print("==========================================================================")
@@ -249,4 +279,4 @@ def upload_file_():
 
 
 if __name__ == '__main__':
-    app.run(debug=True)
+    app.run(debug=os.environ.get('FLASK_DEBUG') == '1')
